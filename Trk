@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portfolio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+import React, { useState, useEffect } from 'react';
+import { Search, Plus, Edit2, Save, X, Package, CheckCircle, AlertCircle, Trash2 } from 'lucide-react';
+
+export default function AssemblyTracker() {
+  const [assemblies, setAssemblies] = useState([
+    {
+      id: 1,
+      partNumber: 'MACH-001',
+      description: 'Main Machine Assembly',
+      level: 0,
+      children: [2, 3, 4]
+    },
+    {
+      id: 2,
+      partNumber: 'SUB-100',
+      description: 'Motor Subassembly',
+      level: 1,
+      children: [5, 6, 7]
+    },
+    {
+      id: 3,
+      partNumber: 'SUB-200',
+      description: 'Frame Subassembly',
+      level: 1,
+      children: [8, 9]
+    },
+    {
+      id: 4,
+      partNumber: 'SUB-300',
+      description: 'Control Panel',
+      level: 1,
+      children: [10, 11, 12]
+    },
+    {
+      id: 5,
+      partNumber: 'PART-101',
+      description: 'Motor Housing',
+      level: 2,
+      children: [],
+      inStock: true
+    },
+    {
+      id: 6,
+      partNumber: 'PART-102',
+      description: 'Motor Shaft',
+      level: 2,
+      children: [],
+      inStock: true
+    },
+    {
+      id: 7,
+      partNumber: 'PART-103',
+      description: 'Bearings Set',
+      level: 2,
+      children: [],
+      inStock: false
+    },
+    {
+      id: 8,
+      partNumber: 'PART-201',
+      description: 'Base Frame',
+      level: 2,
+      children: [],
+      inStock: true
+    },
+    {
+      id: 9,
+      partNumber: 'PART-202',
+      description: 'Mounting Brackets',
+      level: 2,
+      children: [],
+      inStock: true
+    },
+    {
+      id: 10,
+      partNumber: 'PART-301',
+      description: 'Display Unit',
+      level: 2,
+      children: [],
+      inStock: false
+    },
+    {
+      id: 11,
+      partNumber: 'PART-302',
+      description: 'Control Board',
+      level: 2,
+      children: [],
+      inStock: true
+    },
+    {
+      id: 12,
+      partNumber: 'PART-303',
+      description: 'Wiring Harness',
+      level: 2,
+      children: [],
+      inStock: false
+    }
+  ]);
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({});
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newPart, setNewPart] = useState({
+    partNumber: '',
+    description: '',
+    level: 0,
+    parentId: null
+  });
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [bulkAddMode, setBulkAddMode] = useState(false);
+  const [bulkParts, setBulkParts] = useState([{ partNumber: '', description: '' }]);
+
+  const calculateCompletion = (assemblyId) => {
+    const assembly = assemblies.find(a => a.id === assemblyId);
+    if (!assembly || assembly.children.length === 0) {
+      return assembly?.inStock ? 100 : 0;
+    }
+
+    const childrenStatus = assembly.children.map(childId => {
+      const child = assemblies.find(a => a.id === childId);
+      if (!child) return 0;
+      return child.children.length > 0 ? calculateCompletion(childId) : (child.inStock ? 100 : 0);
+    });
+
+    return Math.round(childrenStatus.reduce((a, b) => a + b, 0) / childrenStatus.length);
+  };
+
+  const toggleStock = (id) => {
+    setAssemblies(assemblies.map(a => 
+      a.id === id ? { ...a, inStock: !a.inStock } : a
+    ));
+  };
+
+  const startEdit = (assembly) => {
+    setEditingId(assembly.id);
+    setEditForm({
+      partNumber: assembly.partNumber,
+      description: assembly.description,
+      level: assembly.level
+    });
+  };
+
+  const saveEdit = (id) => {
+    setAssemblies(assemblies.map(a =>
+      a.id === id ? { ...a, ...editForm } : a
+    ));
+    setEditingId(null);
+    setEditForm({});
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditForm({});
+  };
+
+  const addNewPart = () => {
+    const maxId = Math.max(...assemblies.map(a => a.id), 0);
+    const newAssembly = {
+      id: maxId + 1,
+      partNumber: newPart.partNumber,
+      description: newPart.description,
+      level: parseInt(newPart.level),
+      children: [],
+      inStock: false
+    };
+
+    let updatedAssemblies = [...assemblies, newAssembly];
+
+    if (newPart.parentId) {
+      updatedAssemblies = updatedAssemblies.map(a =>
+        a.id === parseInt(newPart.parentId)
+          ? { ...a, children: [...a.children, newAssembly.id] }
+          : a
+      );
+    }
+
+    setAssemblies(updatedAssemblies);
+    setShowAddForm(false);
+    setNewPart({ partNumber: '', description: '', level: 0, parentId: null });
+  };
+
+  const addBulkParts = () => {
+    const maxId = Math.max(...assemblies.map(a => a.id), 0);
+    let updatedAssemblies = [...assemblies];
+    const parentId = newPart.parentId ? parseInt(newPart.parentId) : null;
+    const level = parseInt(newPart.level);
+
+    bulkParts.forEach((part, index) => {
+      if (part.partNumber.trim() && part.description.trim()) {
+        const newAssembly = {
+          id: maxId + index + 1,
+          partNumber: part.partNumber,
+          description: part.description,
+          level: level,
+          children: [],
+          inStock: false
+        };
+        updatedAssemblies.push(newAssembly);
+
+        if (parentId) {
+          updatedAssemblies = updatedAssemblies.map(a =>
+            a.id === parentId
+              ? { ...a, children: [...a.children, newAssembly.id] }
+              : a
+          );
+        }
+      }
+    });
+
+    setAssemblies(updatedAssemblies);
+    setBulkAddMode(false);
+    setShowAddForm(false);
+    setBulkParts([{ partNumber: '', description: '' }]);
+    setNewPart({ partNumber: '', description: '', level: 0, parentId: null });
+  };
+
+  const addBulkPartRow = () => {
+    setBulkParts([...bulkParts, { partNumber: '', description: '' }]);
+  };
+
+  const removeBulkPartRow = (index) => {
+    setBulkParts(bulkParts.filter((_, i) => i !== index));
+  };
+
+  const updateBulkPart = (index, field, value) => {
+    const updated = [...bulkParts];
+    updated[index][field] = value;
+    setBulkParts(updated);
+  };
+
+  const deletePart = (id) => {
+    // Remove the part and its references from parent assemblies
+    const updatedAssemblies = assemblies
+      .filter(a => a.id !== id)
+      .map(a => ({
+        ...a,
+        children: a.children.filter(childId => childId !== id)
+      }));
+    
+    setAssemblies(updatedAssemblies);
+    setDeleteConfirm(null);
+  };
+
+  const getReadyToAssemble = () => {
+    return assemblies
+      .filter(a => a.children.length > 0)
+      .map(a => ({
+        ...a,
+        completion: calculateCompletion(a.id)
+      }))
+      .sort((a, b) => b.completion - a.completion);
+  };
+
+  const filteredAssemblies = assemblies.filter(a =>
+    a.partNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    a.description.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  const groupedByLevel = filteredAssemblies.reduce((acc, assembly) => {
+    if (!acc[assembly.level]) acc[assembly.level] = [];
+    acc[assembly.level].push(assembly);
+    return acc;
+  }, {});
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-7xl mx-auto">
+        <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Assembly Tracking System</h1>
+          <p className="text-gray-600">Monitor multi-level assemblies and track completion status</p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-lg shadow p-6">
+              <div className="flex justify-between items-center mb-4">
+                <h2 className="text-xl font-semibold text-gray-800">Parts & Assemblies</h2>
+                <button
+                  onClick={() => setShowAddForm(!showAddForm)}
+                  className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
+                >
+                  <Plus size={20} />
+                  Add Part
+                </button>
+              </div>
+
+              <div className="relative mb-6">
+                <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+                <input
+                  type="text"
+                  placeholder="Search by part number or description..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+
+              {showAddForm && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+                  <div className="flex justify-between items-center mb-3">
+                    <h3 className="font-semibold text-gray-800">
+                      {bulkAddMode ? 'Add Multiple Parts/Assemblies' : 'Add New Part/Assembly'}
+                    </h3>
+                    <button
+                      onClick={() => setBulkAddMode(!bulkAddMode)}
+                      className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                    >
+                      {bulkAddMode ? 'Switch to Single' : 'Switch to Bulk Add'}
+                    </button>
+                  </div>
+
+                  {!bulkAddMode ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-3 mb-3">
+                        <input
+                          type="text"
+                          placeholder="Part Number"
+                          value={newPart.partNumber}
+                          onChange={(e) => setNewPart({ ...newPart, partNumber: e.target.value })}
+                          className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Description"
+                          value={newPart.description}
+                          onChange={(e) => setNewPart({ ...newPart, description: e.target.value })}
+                          className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Level"
+                          value={newPart.level}
+                          onChange={(e) => setNewPart({ ...newPart, level: e.target.value })}
+                          className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        />
+                        <select
+                          value={newPart.parentId || ''}
+                          onChange={(e) => setNewPart({ ...newPart, parentId: e.target.value })}
+                          className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">No Parent (Top Level)</option>
+                          {assemblies.filter(a => a.children.length > 0).map(a => (
+                            <option key={a.id} value={a.id}>{a.partNumber} - {a.description}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={addNewPart}
+                          className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+                        >
+                          <Save size={16} />
+                          Save
+                        </button>
+                        <button
+                          onClick={() => setShowAddForm(false)}
+                          className="flex items-center gap-2 bg-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-400"
+                        >
+                          <X size={16} />
+                          Cancel
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 gap-3 mb-3">
+                        <input
+                          type="number"
+                          placeholder="Level (applies to all)"
+                          value={newPart.level}
+                          onChange={(e) => setNewPart({ ...newPart, level: e.target.value })}
+                          className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        />
+                        <select
+                          value={newPart.parentId || ''}
+                          onChange={(e) => setNewPart({ ...newPart, parentId: e.target.value })}
+                          className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">No Parent (Top Level)</option>
+                          {assemblies.filter(a => a.children.length > 0).map(a => (
+                            <option key={a.id} value={a.id}>{a.partNumber} - {a.description}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-2 mb-3 max-h-64 overflow-y-auto">
+                        {bulkParts.map((part, index) => (
+                          <div key={index} className="flex gap-2 items-center bg-white p-2 rounded border border-gray-200">
+                            <input
+                              type="text"
+                              placeholder="Part Number"
+                              value={part.partNumber}
+                              onChange={(e) => updateBulkPart(index, 'partNumber', e.target.value)}
+                              className="flex-1 px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Description"
+                              value={part.description}
+                              onChange={(e) => updateBulkPart(index, 'description', e.target.value)}
+                              className="flex-1 px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                            />
+                            {bulkParts.length > 1 && (
+                              <button
+                                onClick={() => removeBulkPartRow(index)}
+                                className="text-red-600 hover:text-red-800 p-2"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={addBulkPartRow}
+                          className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700"
+                        >
+                          <Plus size={16} />
+                          Add Row
+                        </button>
+                        <button
+                          onClick={addBulkParts}
+                          className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+                        >
+                          <Save size={16} />
+                          Save All
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowAddForm(false);
+                            setBulkAddMode(false);
+                            setBulkParts([{ partNumber: '', description: '' }]);
+                          }}
+                          className="flex items-center gap-2 bg-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-400"
+                        >
+                          <X size={16} />
+                          Cancel
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-6">
+                {Object.keys(groupedByLevel).sort((a, b) => a - b).map(level => (
+                  <div key={level}>
+                    <h3 className="text-lg font-semibold text-gray-700 mb-3 flex items-center gap-2">
+                      <Package size={20} className="text-blue-600" />
+                      Level {level}
+                    </h3>
+                    <div className="space-y-2">
+                      {groupedByLevel[level].map(assembly => {
+                        const completion = calculateCompletion(assembly.id);
+                        const isEditing = editingId === assembly.id;
+
+                        return (
+                          <div key={assembly.id} className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                            {isEditing ? (
+                              <div className="space-y-3">
+                                <div className="grid grid-cols-2 gap-3">
+                                  <input
+                                    type="text"
+                                    value={editForm.partNumber}
+                                    onChange={(e) => setEditForm({ ...editForm, partNumber: e.target.value })}
+                                    className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                                    placeholder="Part Number"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editForm.description}
+                                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                                    className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                                    placeholder="Description"
+                                  />
+                                  <input
+                                    type="number"
+                                    value={editForm.level}
+                                    onChange={(e) => setEditForm({ ...editForm, level: parseInt(e.target.value) })}
+                                    className="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                                    placeholder="Level"
+                                  />
+                                </div>
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => saveEdit(assembly.id)}
+                                    className="flex items-center gap-2 bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700"
+                                  >
+                                    <Save size={14} />
+                                    Save
+                                  </button>
+                                  <button
+                                    onClick={cancelEdit}
+                                    className="flex items-center gap-2 bg-gray-300 text-gray-700 px-3 py-1 rounded text-sm hover:bg-gray-400"
+                                  >
+                                    <X size={14} />
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between">
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-3 mb-2">
+                                    <span className="font-mono font-semibold text-blue-600">{assembly.partNumber}</span>
+                                    <span className="text-gray-700">{assembly.description}</span>
+                                    <div className="flex gap-2">
+                                      <button
+                                        onClick={() => startEdit(assembly)}
+                                        className="text-gray-400 hover:text-blue-600"
+                                      >
+                                        <Edit2 size={16} />
+                                      </button>
+                                      <button
+                                        onClick={() => setDeleteConfirm(assembly.id)}
+                                        className="text-gray-400 hover:text-red-600"
+                                      >
+                                        <Trash2 size={16} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {assembly.children.length > 0 && (
+                                    <div className="flex items-center gap-2">
+                                      <div className="flex-1 bg-gray-200 rounded-full h-2">
+                                        <div
+                                          className={`h-2 rounded-full transition-all ${
+                                            completion === 100 ? 'bg-green-500' : 'bg-blue-500'
+                                          }`}
+                                          style={{ width: `${completion}%` }}
+                                        />
+                                      </div>
+                                      <span className="text-sm font-semibold text-gray-600 w-12">{completion}%</span>
+                                    </div>
+                                  )}
+                                </div>
+                                {assembly.children.length === 0 && (
+                                  <button
+                                    onClick={() => toggleStock(assembly.id)}
+                                    className={`ml-4 px-4 py-2 rounded-lg font-semibold transition ${
+                                      assembly.inStock
+                                        ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                                        : 'bg-red-100 text-red-700 hover:bg-red-200'
+                                    }`}
+                                  >
+                                    {assembly.inStock ? 'In Stock' : 'Out of Stock'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            
+                            {deleteConfirm === assembly.id && (
+                              <div className="mt-3 bg-red-50 border border-red-200 rounded p-3">
+                                <p className="text-sm text-red-800 mb-2">
+                                  Are you sure you want to delete this part? This action cannot be undone.
+                                </p>
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => deletePart(assembly.id)}
+                                    className="bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
+                                  >
+                                    Delete
+                                  </button>
+                                  <button
+                                    onClick={() => setDeleteConfirm(null)}
+                                    className="bg-gray-300 text-gray-700 px-3 py-1 rounded text-sm hover:bg-gray-400"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-1">
+            <div className="bg-white rounded-lg shadow p-6 sticky top-6">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Assembly Priority</h2>
+              <p className="text-sm text-gray-600 mb-4">Subassemblies sorted by readiness</p>
+              <div className="space-y-3">
+                {getReadyToAssemble().map(assembly => (
+                  <div key={assembly.id} className="border border-gray-200 rounded-lg p-3">
+                    <div className="flex items-start justify-between mb-2">
+                      <div>
+                        <div className="font-mono text-sm font-semibold text-blue-600">{assembly.partNumber}</div>
+                        <div className="text-sm text-gray-700">{assembly.description}</div>
+                      </div>
+                      {assembly.completion === 100 ? (
+                        <CheckCircle className="text-green-500 flex-shrink-0" size={20} />
+                      ) : (
+                        <AlertCircle className="text-orange-500 flex-shrink-0" size={20} />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 bg-gray-200 rounded-full h-2">
+                        <div
+                          className={`h-2 rounded-full ${
+                            assembly.completion === 100 ? 'bg-green-500' : 'bg-blue-500'
+                          }`}
+                          style={{ width: `${assembly.completion}%` }}
+                        />
+                      </div>
+                      <span className="text-xs font-semibold text-gray-600">{assembly.completion}%</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+</body>
+</html>
